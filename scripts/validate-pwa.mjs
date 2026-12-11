@@ -79,6 +79,8 @@ const requiredShellAssets = [
   './js/bwip-js-min.js',
   './js/jsbarcode.min.js',
   './js/qrcode.min.js',
+  './js/barcode-detector-ponyfill.js',
+  './js/zxing_reader.wasm',
 ];
 
 check(new Set(shellAssets).size === shellAssets.length, 'service worker APP_SHELL contains duplicates');

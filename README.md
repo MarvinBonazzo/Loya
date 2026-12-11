@@ -4,6 +4,14 @@
 
 Keep loyalty cards, tickets, barcodes, QR codes, notes, and document images together on your own device. Loya has no advertising, no Loya account, and no developer-operated wallet cloud.
 
+> ### 📱 iPhone / iPad
+>
+> **[➜ Apri Loya / Open Loya: https://marvinbonazzo.github.io/Loya/](https://marvinbonazzo.github.io/Loya/)**
+>
+> 🇮🇹 Apri il link in **Safari** → tocca **Condividi** (il quadrato con la freccia in su) → **Aggiungi alla schermata Home** → **Aggiungi**. Da quel momento Loya si apre dall'icona come un'app, funziona anche offline e le carte restano salvate sul telefono. Ogni tanto crea un backup da **Il progetto → Backup e ripristino**.
+>
+> 🇬🇧 Open the link in **Safari** → tap **Share** → **Add to Home Screen** → **Add**. Loya then opens from its icon like an app, works offline, and keeps your cards on the phone. Create a backup from time to time.
+
 <table>
   <tr>
     <td align="center"><img src="docs/screenshots/loya-wallet.png" alt="Loya wallet containing two fictional example cards" width="300"><br><strong>Your wallet</strong></td>
@@ -51,7 +59,7 @@ If you do not know what ARM64 means, ignore that smaller file and use the normal
 
 A PWA is a website that can be installed like an app. Open it here:
 
-**[Open Loya in your browser](https://marvinbonazzo.github.io/loya/)**
+**[Open Loya in your browser](https://marvinbonazzo.github.io/Loya/)**
 
 Ordinary users should open that page; they do not need the ZIP file. A portable copy of the PWA files is also attached to the latest release:
 
@@ -96,7 +104,7 @@ Only install an APK downloaded from this repository's release page. Do not insta
 ## Install the PWA on Android
 
 1. Open **Google Chrome**.
-2. Open **[Loya](https://marvinbonazzo.github.io/loya/)**.
+2. Open **[Loya](https://marvinbonazzo.github.io/Loya/)**.
 3. Wait until the page has completely appeared.
 4. Tap Chrome's three-dot menu in the upper-right corner.
 5. Tap **Install app**. If that is not shown, tap **Add to Home screen**.
@@ -110,7 +118,7 @@ Only install an APK downloaded from this repository's release page. Do not insta
 Use Safari. The required option may be hidden when the page is opened inside Gmail, Facebook, Instagram, or another app.
 
 1. Open the **Safari** app.
-2. Open **[Loya](https://marvinbonazzo.github.io/loya/)**.
+2. Open **[Loya](https://marvinbonazzo.github.io/Loya/)**.
 3. Tap Safari's **Share** button. It looks like a square with an arrow pointing upward.
 4. Scroll down through the Share menu.
 5. Tap **Add to Home Screen**.
@@ -127,7 +135,7 @@ On Windows, macOS, Linux, or Chromebook, use current Google Chrome or Microsoft 
 
 ### Google Chrome
 
-1. Open **[Loya](https://marvinbonazzo.github.io/loya/)** in Chrome.
+1. Open **[Loya](https://marvinbonazzo.github.io/Loya/)** in Chrome.
 2. Look at the right side of the address bar for an install icon. It may look like a small computer with a downward arrow.
 3. Click that icon.
 4. Click **Install**.
@@ -137,7 +145,7 @@ On Windows, macOS, Linux, or Chromebook, use current Google Chrome or Microsoft 
 
 ### Microsoft Edge
 
-1. Open **[Loya](https://marvinbonazzo.github.io/loya/)** in Edge.
+1. Open **[Loya](https://marvinbonazzo.github.io/Loya/)** in Edge.
 2. Click the three-dot menu in the upper-right corner.
 3. Click **Apps**.
 4. Click **Install Loya** or **Install this site as an app**.
@@ -198,7 +206,7 @@ Both Android APKs scan these **13 formats**:
 | Aztec | Train and airline tickets |
 | Data Matrix | Very small labels and compact structured data |
 
-The PWA asks the browser for the same 13 formats, but the browser decides which ones are actually available. If a PWA camera scan does not work, type or paste the code, or use one of the Android APKs.
+The PWA recognizes the same 13 formats. It uses the browser's built-in barcode detector when one exists (for example Chrome on Android). Browsers without one, such as Safari on iPhone and iPad, automatically use the open-source ZXing-C++ engine bundled with Loya. That engine is served from Loya's own website and cached for offline use; no scanner service is contacted.
 
 Manual typing or pasting always saves the value, but it cannot reliably identify whether that value originally came from a QR Code, Aztec, PDF417, Code 93, Codabar, or another format. It may therefore display a different scannable format. Use camera scanning—preferably an Android APK—when a machine must read the exact original symbology.
 
@@ -319,6 +327,8 @@ Loya asks only for access needed by a feature you choose:
 - Can open offline after the first successful load.
 - Does not upload wallet contents to a Loya server.
 - The hosting provider still receives ordinary website request information, such as the IP address, browser type, requested files, and time.
+- Stores the wallet in the browser's IndexedDB database, which has room for many document images, and asks the browser to keep it as persistent storage.
+- **On iPhone and iPad, add Loya to the Home Screen.** Safari may delete the data of ordinary websites that are not opened for several weeks; Home Screen apps keep their own storage.
 - Browser storage is easier to clear or lose than Android private app storage, so create backups regularly.
 
 Read the full [privacy explanation](PRIVACY.md) and [security policy](SECURITY.md).
@@ -379,7 +389,8 @@ For the PWA, open the browser's settings for `marvinbonazzo.github.io` and allow
 - Use bright, even lighting.
 - Hold the code still and fill the scanning area.
 - Clean the camera lens.
-- Browser support varies by format. You can type a printed value to store it, but Loya may not reproduce the original visual format. Use an Android APK when exact scanner format matters.
+- The first scan after installing or updating may take a few seconds while the scanner engine loads; later scans are immediate.
+- You can type a printed value to store it, but typing cannot tell Loya the original visual format. Scan the code when the exact format matters.
 
 ### The APK wallet looks empty in the PWA
 
@@ -409,7 +420,14 @@ Loya builds on established open-source projects and, in the Google edition, Goog
 | [ML Kit Barcode Scanning](https://developers.google.com/ml-kit/vision/barcode-scanning/android) | Google | Recognizes barcodes in the Google APK | Google terms |
 | [ML Kit Document Scanner](https://developers.google.com/ml-kit/vision/doc-scanner/android) | Google | Captures and corrects documents in the Google APK | Google terms |
 
-PWA camera recognition uses the browser's own Barcode Detection API. The full notices, versions, copyrights, and license texts are in [THIRD_PARTY_NOTICES.txt](app/src/main/assets/THIRD_PARTY_NOTICES.txt).
+PWA camera recognition uses the browser's own Barcode Detection API when available, and otherwise the bundled engine below:
+
+| Component | Created or maintained by | How Loya uses it | Terms |
+| --- | --- | --- | --- |
+| [barcode-detector 3.2.6](https://github.com/Sec-ant/barcode-detector) | Ze-Zheng Wu and contributors | Barcode Detection API for browsers without one, such as Safari on iPhone | MIT |
+| [zxing-wasm 3.1.9](https://github.com/Sec-ant/zxing-wasm) / [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp) | Ze-Zheng Wu; ZXing-C++ contributors | WebAssembly barcode recognition in the PWA | MIT / Apache 2.0 |
+
+The full notices, versions, copyrights, and license texts are in [THIRD_PARTY_NOTICES.txt](app/src/main/assets/THIRD_PARTY_NOTICES.txt).
 
 No company or upstream project listed above endorses Loya.
 

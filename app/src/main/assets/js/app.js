@@ -362,10 +362,112 @@
     if (changed) save();
   }
 
+  // ---- Durable web storage (PWA) -------------------------------------------
+  // localStorage alone is capped at about 5 MB in Safari, so a few document
+  // photos were enough to make saves fail on iPhone. The PWA now keeps the
+  // wallet in IndexedDB (much larger quota) and mirrors it to localStorage only
+  // while it still fits. Android keeps using its native private storage.
+  const IDB_NAME = 'loya-wallet';
+  const IDB_STORE = 'kv';
+  let idbPromise = null;
+  let webWriteQueue = Promise.resolve();
+  let durableStorageReady = isAndroid;
+  let savedBeforeDurableLoad = false;
+
+  function openWalletDb() {
+    if (!idbPromise) {
+      idbPromise = new Promise((resolve, reject) => {
+        if (typeof indexedDB === 'undefined') { reject(new Error('IndexedDB unavailable')); return; }
+        const request = indexedDB.open(IDB_NAME, 1);
+        request.onupgradeneeded = () => request.result.createObjectStore(IDB_STORE);
+        request.onsuccess = () => {
+          const db = request.result;
+          db.onversionchange = () => { db.close(); idbPromise = null; };
+          resolve(db);
+        };
+        request.onerror = () => reject(request.error || new Error('IndexedDB open failed'));
+        request.onblocked = () => reject(new Error('IndexedDB blocked'));
+      }).catch(error => { idbPromise = null; throw error; });
+    }
+    return idbPromise;
+  }
+
+  async function idbRequest(mode, run) {
+    const db = await openWalletDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, mode);
+      const request = run(tx.objectStore(IDB_STORE));
+      let result;
+      request.onsuccess = () => { result = request.result; };
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error || request.error || new Error('IndexedDB transaction failed'));
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+    });
+  }
+
+  function mirrorToLocalStorage(json) {
+    try {
+      localStorage.setItem(DB_KEY, json);
+      return true;
+    } catch (_) {
+      // Too big for localStorage: drop the stale mirror so an old copy can
+      // never be shown; IndexedDB holds the authoritative wallet.
+      try { localStorage.removeItem(DB_KEY); } catch (__) {}
+      return false;
+    }
+  }
+
+  // Writes are queued so they reach the disk in the order they were made.
+  function writeWebStore(json) {
+    const write = webWriteQueue.then(async () => {
+      let durable = false;
+      try {
+        await idbRequest('readwrite', store => store.put(json, DB_KEY));
+        durable = true;
+      } catch (_) { /* fall back to localStorage below */ }
+      const mirrored = mirrorToLocalStorage(json);
+      if (!durable && !mirrored) {
+        const error = new Error('No storage available');
+        error.name = 'QuotaExceededError';
+        throw error;
+      }
+    });
+    webWriteQueue = write.catch(() => {});
+    return write;
+  }
+
+  async function initDurableStorage() {
+    try {
+      const stored = await idbRequest('readonly', store => store.get(DB_KEY));
+      if (typeof stored === 'string' && !savedBeforeDurableLoad) {
+        const durableCards = normaliseCards(JSON.parse(stored));
+        if (JSON.stringify(durableCards) !== JSON.stringify(cards)) {
+          cards = durableCards;
+          render();
+        }
+      } else if (typeof stored !== 'string' && cards.length) {
+        // First launch after this update: move the existing wallet over.
+        await writeWebStore(JSON.stringify(cards));
+      }
+    } catch (_) { /* IndexedDB unavailable: localStorage stays in use */ }
+    durableStorageReady = true;
+    render();
+    try {
+      if (navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) {
+        await navigator.storage.persist();
+      }
+    } catch (_) {}
+  }
+
   function save() {
     const json = JSON.stringify(cards);
-    localStorage.setItem(DB_KEY, json);
-    if (isAndroid && typeof Android.saveData === 'function') Android.saveData(DB_KEY, json);
+    if (isAndroid) {
+      try { localStorage.setItem(DB_KEY, json); } catch (_) {}
+      if (typeof Android.saveData === 'function') Android.saveData(DB_KEY, json);
+      return;
+    }
+    if (!durableStorageReady) savedBeforeDurableLoad = true;
+    writeWebStore(json).catch(() => showToast(t('toast.saveFailed')));
   }
 
   function genId() {
@@ -422,7 +524,8 @@
     $('#items-count').textContent = `${cards.length} ${t(cards.length === 1 ? 'count.item' : 'count.items')}`;
 
     const walletEmpty = cards.length === 0;
-    emptyState.classList.toggle('hidden', !walletEmpty);
+    // Until the PWA has read IndexedDB, "empty" may just mean "not loaded yet".
+    emptyState.classList.toggle('hidden', !walletEmpty || !durableStorageReady);
     if (walletEmpty) {
       $('#empty-title').textContent = t('empty.title');
       $('#empty-copy').textContent = t('empty.copy');
@@ -646,8 +749,13 @@
   });
 
   $('#btn-cancel-import').addEventListener('click', closeBackupImport);
-  function persistRestoredCards(restoredCards, previousCards) {
+  async function persistRestoredCards(restoredCards, previousCards) {
     const restoredJson = JSON.stringify(restoredCards);
+    if (!isAndroid) {
+      // A single IndexedDB put is atomic: on failure the previous wallet stays.
+      await writeWebStore(restoredJson);
+      return;
+    }
     const previousJson = JSON.stringify(previousCards);
     const previousLocalValue = localStorage.getItem(DB_KEY);
     try {
@@ -667,7 +775,7 @@
     }
   }
 
-  $('#btn-confirm-import').addEventListener('click', () => {
+  $('#btn-confirm-import').addEventListener('click', async () => {
     if (!pendingBackupImport) return;
     const confirmButton = $('#btn-confirm-import');
     const cancelButton = $('#btn-cancel-import');
@@ -690,7 +798,7 @@
         })
       }));
 
-      persistRestoredCards(restoredCards, previousCards);
+      await persistRestoredCards(restoredCards, previousCards);
     } catch (error) {
       newlyStoredMedia.forEach(photo => {
         try { deleteLocalMedia(photo); } catch (_) {}
@@ -912,6 +1020,66 @@
   };
   window._onNativeBarcodeScanCancelled = function() { setScanBusy(false); };
 
+  const SCAN_FORMATS = Object.freeze([
+    'ean_13', 'ean_8', 'code_128', 'code_39', 'code_93', 'codabar', 'upc_a', 'upc_e',
+    'itf', 'qr_code', 'pdf417', 'aztec', 'data_matrix'
+  ]);
+  const CORE_SCAN_FORMATS = Object.freeze(['qr_code', 'ean_13', 'code_128']);
+  let barcodeDetectorPromise = null;
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => { script.remove(); reject(new Error(`Cannot load ${src}`)); };
+      document.head.appendChild(script);
+    });
+  }
+
+  // Safari on iPhone/iPad (and Firefox) has no native BarcodeDetector. In that
+  // case we load an open-source ZXing-C++ WebAssembly implementation of the same
+  // API. Both files are served by this site and cached offline by sw.js: no
+  // scanner CDN or third-party server is contacted.
+  async function resolveBarcodeDetector() {
+    if (typeof window.BarcodeDetector === 'function') {
+      try {
+        const supported = window.BarcodeDetector.getSupportedFormats
+          ? await window.BarcodeDetector.getSupportedFormats()
+          : SCAN_FORMATS.slice();
+        if (CORE_SCAN_FORMATS.every(format => supported.includes(format))) {
+          return {
+            Detector: window.BarcodeDetector,
+            formats: SCAN_FORMATS.filter(format => supported.includes(format))
+          };
+        }
+      } catch (_) { /* fall back to the bundled engine */ }
+    }
+
+    if (!window.BarcodeDetectionAPI) await loadScript('js/barcode-detector-ponyfill.js');
+    const api = window.BarcodeDetectionAPI;
+    if (!api || typeof api.BarcodeDetector !== 'function') throw new Error('Barcode engine unavailable');
+    const wasmBase = new URL('js/', document.baseURI).href;
+    await api.prepareZXingModule({
+      overrides: {
+        locateFile: (path, prefix) => (path.endsWith('.wasm') ? wasmBase + path : prefix + path)
+      },
+      fireImmediately: true
+    });
+    return { Detector: api.BarcodeDetector, formats: SCAN_FORMATS.slice() };
+  }
+
+  function getBarcodeDetector() {
+    if (!barcodeDetectorPromise) {
+      barcodeDetectorPromise = resolveBarcodeDetector().catch(error => {
+        barcodeDetectorPromise = null;
+        throw error;
+      });
+    }
+    return barcodeDetectorPromise;
+  }
+
   async function startWebScanner() {
     const video = $('#scanner-video');
     try {
@@ -924,13 +1092,8 @@
       video.srcObject = scannerStream;
       await video.play();
 
-      if (typeof BarcodeDetector === 'undefined') throw new Error('BarcodeDetector unavailable');
-      let formats = ['ean_13','ean_8','code_128','code_39','code_93','codabar','upc_a','upc_e','itf','qr_code','pdf417','aztec','data_matrix'];
-      if (BarcodeDetector.getSupportedFormats) {
-        const supported = await BarcodeDetector.getSupportedFormats();
-        formats = formats.filter(format => supported.includes(format));
-      }
-      const detector = new BarcodeDetector({ formats });
+      const { Detector, formats } = await getBarcodeDetector();
+      const detector = new Detector({ formats });
       let processing = false;
       let lastAnalysis = 0;
       const analyse = async timestamp => {
@@ -1383,6 +1546,7 @@
   i18n.apply();
   updateLanguageControls();
   render();
+  if (!isAndroid) initDurableStorage();
 
   if (!isAndroid && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', () => {

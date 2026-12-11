@@ -2,7 +2,7 @@
 
 const CACHE_PREFIX = 'loya-app-shell-';
 const LEGACY_CACHE_PREFIXES = Object.freeze(['carta-wallet-app-shell-']);
-const CACHE_NAME = `${CACHE_PREFIX}v6`;
+const CACHE_NAME = `${CACHE_PREFIX}v7`;
 
 // Keep every entry relative so the same files work at a custom domain and at
 // https://owner.github.io/repository/ without knowing the repository name.
@@ -21,6 +21,8 @@ const APP_SHELL = Object.freeze([
   './js/bwip-js-min.js',
   './js/jsbarcode.min.js',
   './js/qrcode.min.js',
+  './js/barcode-detector-ponyfill.js',
+  './js/zxing_reader.wasm',
 ]);
 
 const scopedUrl = path => new URL(path, self.registration.scope).href;

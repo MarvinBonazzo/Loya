@@ -170,6 +170,7 @@
       'toast.backupRestored': 'Wallet ripristinato correttamente',
       'toast.backupRestoreError': 'Ripristino non riuscito. Il wallet attuale non è stato modificato.',
       'toast.backupStorageFull': 'Spazio locale insufficiente per ripristinare questo backup',
+      'toast.saveFailed': 'Salvataggio non riuscito: spazio del browser esaurito. Rimuovi qualche immagine e crea un backup.',
       'distribution.offline.status': 'Senza Google',
       'distribution.offline.document': 'Correzione locale automatica',
       'distribution.offline.documentDetail': 'Ritaglio locale, prospettiva e multipagina',
@@ -192,8 +193,8 @@
       'distribution.pwa.storage': 'Salvataggio locale nel browser · nessun account',
       'distribution.pwa.description': 'Nessun account, nessuna pubblicità e nessun archivio remoto. Questa PWA salva tessere, codici e immagini nel browser del dispositivo; cancellare i dati del sito può rimuovere il wallet.',
       'distribution.pwa.scannerTitle': 'Scansione nel browser',
-      'distribution.pwa.scannerCopy': 'La disponibilità dello scanner dipende dal browser. Le immagini dei documenti vengono importate dalla fotocamera o dalla galleria.',
-      'distribution.pwa.thirdParty': 'Motori web open source: JsBarcode, QRCode e bwip-js. Licenze incluse nel progetto.'
+      'distribution.pwa.scannerCopy': 'Usa lo scanner del browser oppure, su iPhone e iPad, il motore open source ZXing incluso: 13 formati, anche offline. Le immagini dei documenti vengono importate dalla fotocamera o dalla galleria.',
+      'distribution.pwa.thirdParty': 'Motori web open source: JsBarcode, QRCode, bwip-js e ZXing-C++. Licenze incluse nel progetto.'
     },
     en: {
       'language.name': 'English',
@@ -362,6 +363,7 @@
       'toast.backupRestored': 'Wallet restored successfully',
       'toast.backupRestoreError': 'Restore failed. Your current wallet was not changed.',
       'toast.backupStorageFull': 'There is not enough local storage to restore this backup',
+      'toast.saveFailed': 'Saving failed: browser storage is full. Remove some images and create a backup.',
       'distribution.offline.status': 'No Google',
       'distribution.offline.document': 'Automatic local correction',
       'distribution.offline.documentDetail': 'Local crop, perspective correction, and multiple pages',
@@ -384,8 +386,8 @@
       'distribution.pwa.storage': 'Local browser storage · no account',
       'distribution.pwa.description': 'No account, ads, or remote archive. This PWA stores cards, codes, and images in this device’s browser; clearing site data can remove the wallet.',
       'distribution.pwa.scannerTitle': 'Browser scanning',
-      'distribution.pwa.scannerCopy': 'Scanner availability depends on the browser. Document images are imported from the camera or gallery.',
-      'distribution.pwa.thirdParty': 'Open-source web engines: JsBarcode, QRCode, and bwip-js. Licenses are included in the project.'
+      'distribution.pwa.scannerCopy': 'Uses the browser scanner or, on iPhone and iPad, the bundled open-source ZXing engine: 13 formats, even offline. Document images are imported from the camera or gallery.',
+      'distribution.pwa.thirdParty': 'Open-source web engines: JsBarcode, QRCode, bwip-js, and ZXing-C++. Licenses are included in the project.'
     }
   };
 

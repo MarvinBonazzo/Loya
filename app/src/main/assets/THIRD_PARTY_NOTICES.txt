@@ -35,6 +35,31 @@ COMMON BUNDLED JAVASCRIPT COMPONENTS
   anyone replacing or rebuilding this vendor file should re-check the font
   provenance and terms rather than assuming a new bundle is identical.
 
+PWA SCANNER COMPONENTS (used only by browsers without a native
+BarcodeDetector, such as Safari on iPhone and iPad)
+
+- barcode-detector 3.2.6 - MIT License
+  Bundled file: assets/js/barcode-detector-ponyfill.js
+  (the package's dist/iife/ponyfill.js, unmodified)
+  Source: https://github.com/Sec-ant/barcode-detector
+  SHA-256:
+  3e3327b858c1c3b457bb30c9c8b6c927647d34dc9f15ebbf36a749f3995b296c
+
+- zxing-wasm 3.1.9 - MIT License (JavaScript and build tooling)
+  Bundled file: assets/js/zxing_reader.wasm
+  (the package's dist/reader/zxing_reader.wasm, unmodified)
+  Source: https://github.com/Sec-ant/zxing-wasm
+  SHA-256:
+  98354cd653ca45dd875673c34ab4b0e995672f3eda758d6ab79a1ed8b77811f1
+
+- ZXing-C++, commit 16f1d281f280700abb73ea14b16f6af197a98a09, and zxing-wasm's
+  ZXingWasm.cpp - Apache License 2.0
+  Compiled into assets/js/zxing_reader.wasm.
+  Source: https://github.com/zxing-cpp/zxing-cpp
+
+Loya loads these files from its own website and caches them offline. It
+overrides the package's default CDN location, so no scanner CDN is contacted.
+
 COMMON ANDROID COMPONENTS
 
 - Kotlin Standard Library 2.2.10 - Apache License 2.0
@@ -170,7 +195,31 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ========================================================================
-Kotlin, ZXing, OpenCV, and AndroidX - Apache License 2.0
+barcode-detector 3.2.6 and zxing-wasm 3.1.9 - MIT License
+========================================================================
+
+Copyright (c) 2023 Ze-Zheng Wu
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+========================================================================
+Kotlin, ZXing, ZXing-C++, OpenCV, and AndroidX - Apache License 2.0
 ========================================================================
 
                                  Apache License
