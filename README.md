@@ -210,6 +210,8 @@ The PWA recognizes the same 13 formats. It uses the browser's built-in barcode d
 
 Manual typing or pasting always saves the value, but it cannot reliably identify whether that value originally came from a QR Code, Aztec, PDF417, Code 93, Codabar, or another format. It may therefore display a different scannable format. Use camera scanning—preferably an Android APK—when a machine must read the exact original symbology.
 
+If the guess is wrong, open **Code type** in the form and choose the one printed on the real card. Loya only accepts types that the code allows. In the PWA you can also read a code from a picture: tap **Scan**, then **Read from a photo or screenshot**. The picture is analysed on your device.
+
 Important distinctions:
 
 - Importing a picture attaches that picture to the saved item; it does **not** decode a barcode from the picture.
@@ -390,7 +392,8 @@ For the PWA, open the browser's settings for `marvinbonazzo.github.io` and allow
 - Hold the code still and fill the scanning area.
 - Clean the camera lens.
 - The first scan after installing or updating may take a few seconds while the scanner engine loads; later scans are immediate.
-- You can type a printed value to store it, but typing cannot tell Loya the original visual format. Scan the code when the exact format matters.
+- Try **Read from a photo or screenshot** in the scanner window: it also works on a computer without a camera.
+- You can type a printed value to store it, but typing cannot tell Loya the original visual format. Scan the code, or choose **Code type** yourself, when the exact format matters.
 
 ### The APK wallet looks empty in the PWA
 

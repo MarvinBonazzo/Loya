@@ -296,8 +296,13 @@
   });
 
   function loadCards() {
-    try { return JSON.parse(localStorage.getItem(DB_KEY) || '[]'); }
-    catch (_) { return []; }
+    const raw = localStorage.getItem(DB_KEY);
+    try { return JSON.parse(raw || '[]'); }
+    catch (_) {
+      // Unreadable data: keep a copy aside before a new save writes over it.
+      try { localStorage.setItem(`${DB_KEY}-unreadable`, raw); } catch (__) {}
+      return [];
+    }
   }
 
   let cards = isAndroid ? [] : normaliseCards(loadCards());
@@ -312,6 +317,7 @@
   let scannerAnimation = null;
   let scannerBusy = false;
   let documentScannerBusy = false;
+  let chosenFormat = null;
   let toastTimer = null;
   let pendingBackupImport = null;
   let backupImportBusy = false;
@@ -521,7 +527,11 @@
     $('#view-eyebrow').textContent = t('library.eyebrow');
     $('#view-title').textContent = currentFilter === 'documenti' ? t('library.documents') : currentFilter === 'trasporti' ? t('library.tickets') : t('library.wallet');
     searchInput.placeholder = currentFilter === 'documenti' ? t('search.documents') : currentFilter === 'trasporti' ? t('search.tickets') : t('search.wallet');
-    $('#items-count').textContent = `${cards.length} ${t(cards.length === 1 ? 'count.item' : 'count.items')}`;
+    $('#items-count').textContent = filtered.length === cards.length
+      ? `${cards.length} ${t(cards.length === 1 ? 'count.item' : 'count.items')}`
+      : t('count.filtered', { shown: filtered.length, total: cards.length });
+    // Who already has cards opens Loya to use one: the introduction steps aside.
+    document.body.classList.toggle('has-cards', cards.length > 0);
 
     const walletEmpty = cards.length === 0;
     // Until the PWA has read IndexedDB, "empty" may just mean "not loaded yet".
@@ -547,32 +557,43 @@
       const item = document.createElement('article');
       item.className = isDocument ? 'document-item wallet-item' : 'card-item wallet-item';
       item.dataset.id = card.id;
+      item.tabIndex = 0;
+      item.setAttribute('role', 'button');
 
       if (isDocument) {
         const photos = cardPhotos(card);
         const preview = photos.length
-          ? `<img src="${escAttr(photos[0])}" alt="${escAttr(t('photo.preview', { name: card.name }))}">`
+          ? `<img src="${escAttr(photos[0])}" alt="" loading="lazy" decoding="async">`
           : `<span class="document-placeholder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></span>`;
         item.innerHTML = `<div class="document-preview">${preview}</div><div class="document-info"><h3>${escHtml(card.name)}</h3><span>${photos.length} ${t(photos.length === 1 ? 'count.page' : 'count.pages')}</span></div>`;
       } else {
-        item.style.setProperty('--card-color', card.color);
+        item.style.setProperty('--card-color', readableColor(card.color));
         item.innerHTML = `
           <div class="card-top">
-            <span class="card-monogram">${escHtml(card.name.charAt(0))}</span>
+            <span class="card-monogram" aria-hidden="true">${escHtml(card.name.charAt(0))}</span>
             <span class="card-copy"><h3>${escHtml(card.name)}</h3><span>${categoryLabel(card.category)}</span></span>
             <svg class="card-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
           </div>
           <div class="card-code-preview"><span class="fake-bars"></span><small>${escHtml(card.code)}</small></div>`;
       }
       item.addEventListener('click', () => openDetail(card.id));
+      item.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openDetail(card.id); }
+      });
       cardsList.appendChild(item);
     });
   }
 
+  function markTabs() {
+    $$('.tab').forEach(tab => {
+      tab.classList.toggle('active', tab.dataset.cat === currentFilter);
+      tab.setAttribute('aria-pressed', String(tab.dataset.cat === currentFilter));
+    });
+  }
+  markTabs();
   $$('.tab').forEach(tab => tab.addEventListener('click', () => {
-    $$('.tab').forEach(item => item.classList.remove('active'));
-    tab.classList.add('active');
     currentFilter = tab.dataset.cat;
+    markTabs();
     render();
   }));
   searchInput.addEventListener('input', render);
@@ -614,22 +635,41 @@
     }
   }
 
+  // The backup format is strict. Cards saved by older versions (or with a very
+  // long name) may not fit it exactly: they are adjusted in the exported copy,
+  // so that one odd card can never leave the whole wallet without a backup.
+  function portableCard(card, usedIds) {
+    let id = String(card.id || '');
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || usedIds.has(id)) id = genId();
+    usedIds.add(id);
+    const code = String(card.code || '').slice(0, BACKUP_LIMITS.codeLength);
+    let category = BACKUP_CATEGORIES.has(card.category) ? card.category : 'altro';
+    if (!code) category = 'documenti';
+    const isDocument = category === 'documenti';
+    return {
+      id,
+      name: String(card.name || '').trim().slice(0, BACKUP_LIMITS.nameLength) || t('name.unnamed'),
+      category,
+      code: isDocument ? '' : code,
+      format: isDocument ? '' : (isValidForFormat(code, card.format) ? card.format : smartDetectFormat(code, null)),
+      color: /^#[0-9A-Fa-f]{6}$/.test(card.color) ? card.color : '#123C34',
+      notes: [isDocument && code ? code : '', String(card.notes || '')].filter(Boolean).join('\n').slice(0, BACKUP_LIMITS.notesLength),
+      createdAt: Number.isSafeInteger(card.createdAt) && card.createdAt >= 0 ? card.createdAt : Date.now()
+    };
+  }
+
   async function pwaBackupPayload() {
     const portableCards = [];
+    const usedIds = new Set();
     for (const card of cards) {
       const photos = [];
-      for (const photo of cardPhotos(card)) photos.push(await portablePwaPhoto(photo));
-      portableCards.push({
-        id: card.id,
-        name: card.name,
-        category: card.category,
-        code: card.code || '',
-        format: card.format || '',
-        color: card.color,
-        notes: card.notes || '',
-        photos,
-        createdAt: card.createdAt
-      });
+      try {
+        for (const photo of cardPhotos(card)) photos.push(await portablePwaPhoto(photo));
+      } catch (error) {
+        error.cardName = card.name;
+        throw error;
+      }
+      portableCards.push({ ...portableCard(card, usedIds), photos });
     }
     const payload = {
       schema: BACKUP_SCHEMA,
@@ -663,7 +703,9 @@
     if (isAndroid && typeof Android.exportBackup === 'function') {
       let started = false;
       try {
-        started = Android.exportBackup(JSON.stringify(cards), new Date().toISOString(), backupFileName()) === true;
+        const usedIds = new Set();
+        const portable = cards.map(card => ({ ...portableCard(card, usedIds), photos: cardPhotos(card) }));
+        started = Android.exportBackup(JSON.stringify(portable), new Date().toISOString(), backupFileName()) === true;
       } catch (_) {}
       if (!started) {
         setBackupExportBusy(false);
@@ -676,7 +718,8 @@
       downloadBackup(await pwaBackupPayload());
       showToast(t('toast.backupCreated'));
     } catch (error) {
-      showToast(t(error?.code === 'tooLarge' ? 'toast.backupTooLarge' : 'toast.backupError'));
+      showToast(error?.code === 'tooLarge' ? t('toast.backupTooLarge')
+        : error?.cardName ? t('toast.backupCardError', { name: error.cardName }) : t('toast.backupError'));
     } finally {
       setBackupExportBusy(false);
     }
@@ -853,6 +896,7 @@
     editingCardId = null;
     resetForm();
     setFormKind(kind);
+    savedForm = formSnapshot();
     modalAdd.classList.remove('hidden');
     if (startScan) setTimeout(() => kind === 'document' ? startDocumentScan() : startBarcodeScan(), 180);
   }
@@ -866,14 +910,34 @@
     resetForm();
   }
 
-  $('.close-add').addEventListener('click', () => closeAdd(false));
-  modalAdd.addEventListener('click', event => { if (event.target === modalAdd) closeAdd(false); });
+  // Closing the form asks first, but only when something would really be lost.
+  let savedForm = '';
+  function formSnapshot() {
+    return JSON.stringify([
+      $('#card-name').value, $('#card-code').value, $('#card-category').value, $('#card-notes').value,
+      $('#card-format').value, $('.color-dot.active')?.dataset.color, photosData
+    ]);
+  }
+  function requestCloseAdd() {
+    if (formSnapshot() === savedForm) { closeAdd(false); return; }
+    askConfirm({
+      title: t('discard.title'), copy: t('discard.copy'),
+      yes: t('discard.leave'), no: t('discard.stay'),
+      action: () => closeAdd(false)
+    });
+  }
+
+  $('.close-add').addEventListener('click', requestCloseAdd);
+  modalAdd.addEventListener('click', event => { if (event.target === modalAdd) requestCloseAdd(); });
 
   $$('.entry-type').forEach(button => button.addEventListener('click', () => setFormKind(button.dataset.kind)));
   function setFormKind(kind) {
     currentFormKind = kind;
     const isDocument = kind === 'document';
-    $$('.entry-type').forEach(button => button.classList.toggle('active', button.dataset.kind === kind));
+    $$('.entry-type').forEach(button => {
+      button.classList.toggle('active', button.dataset.kind === kind);
+      button.setAttribute('aria-pressed', String(button.dataset.kind === kind));
+    });
     $$('.card-only').forEach(node => node.classList.toggle('hidden', isDocument));
     $('#document-presets').classList.toggle('hidden', !isDocument);
     $('#btn-scan-document').classList.toggle('hidden', !isDocument);
@@ -889,10 +953,31 @@
     $('#card-name').value = t(`preset.${button.dataset.preset}`);
   }));
 
-  $$('.color-dot').forEach(dot => dot.addEventListener('click', () => {
-    $$('.color-dot').forEach(item => item.classList.remove('active'));
-    dot.classList.add('active');
-  }));
+  // White text needs a dark enough background: coral and ochre are shown a little
+  // deeper. The saved colour does not change.
+  const readableColors = new Map();
+  function readableColor(color) {
+    if (!/^#[0-9A-Fa-f]{6}$/.test(color)) return color;
+    if (!readableColors.has(color)) {
+      let rgb = [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16));
+      const contrast = () => {
+        const [r, g, b] = rgb.map(value => (value / 255 <= .04045 ? value / 255 / 12.92 : ((value / 255 + .055) / 1.055) ** 2.4));
+        return 1.05 / (.2126 * r + .7152 * g + .0722 * b + .05);
+      };
+      while (contrast() < 4.7) rgb = rgb.map(value => value * .97);
+      readableColors.set(color, `rgb(${rgb.map(Math.round).join(',')})`);
+    }
+    return readableColors.get(color);
+  }
+  $$('.color-dot').forEach(dot => dot.style.setProperty('--dot', readableColor(dot.dataset.color)));
+
+  function chooseColor(color) {
+    $$('.color-dot').forEach(dot => {
+      dot.classList.toggle('active', dot.dataset.color === color);
+      dot.setAttribute('aria-pressed', String(dot.dataset.color === color));
+    });
+  }
+  $$('.color-dot').forEach(dot => dot.addEventListener('click', () => chooseColor(dot.dataset.color)));
 
   function resetForm() {
     $('#card-name').value = '';
@@ -900,11 +985,12 @@
     $('#card-category').value = 'fedelta';
     $('#card-notes').value = '';
     $('#card-photo-input').value = '';
+    chosenFormat = null;
     setDetectedFormat('');
     photosData = [];
     originalPhotosData = [];
     renderPhotoThumbs();
-    $$('.color-dot').forEach((dot, index) => dot.classList.toggle('active', index === 0));
+    chooseColor($('.color-dot').dataset.color);
     setScanBusy(false);
     setDocumentScanBusy(false);
   }
@@ -990,10 +1076,27 @@
     });
   }
 
+  $('#card-name').maxLength = BACKUP_LIMITS.nameLength;
+  $('#card-code').maxLength = BACKUP_LIMITS.codeLength;
+  $('#card-notes').maxLength = BACKUP_LIMITS.notesLength;
   $('#btn-scan').addEventListener('click', startBarcodeScan);
   $('#card-code').addEventListener('input', () => {
     const value = $('#card-code').value.trim();
-    setDetectedFormat(value ? smartDetectFormat(value, null) : '');
+    setDetectedFormat(value ? smartDetectFormat(value, chosenFormat) : '');
+  });
+
+  // The guess can be wrong (the same digits can be ITF or Code 128): the person
+  // holding the real card can choose, as long as the code allows that type.
+  $('#card-format-choice').addEventListener('change', event => {
+    const value = $('#card-code').value.trim();
+    const choice = event.target.value;
+    if (choice && value && !isValidForFormat(value, choice)) {
+      showToast(t('toast.formatInvalid', { format: formatLabel(choice) }));
+      setDetectedFormat($('#card-format').value);
+      return;
+    }
+    chosenFormat = choice || null;
+    setDetectedFormat(value ? smartDetectFormat(value, chosenFormat) : choice);
   });
 
   function setScanBusy(busy) {
@@ -1010,6 +1113,9 @@
       Android.scanBarcode();
       return;
     }
+    $('.scanner-content').classList.remove('no-camera');
+    $('#scan-hint').textContent = t('scanner.hint');
+    $('#btn-scan-photo').textContent = t('scanner.fromPhoto');
     modalScanner.classList.remove('hidden');
     startWebScanner();
   }
@@ -1111,18 +1217,60 @@
       };
       scannerAnimation = requestAnimationFrame(analyse);
     } catch (_) {
+      // No camera or no permission: the window stays, with the other way to do it.
       stopScanner();
-      modalScanner.classList.add('hidden');
-      setScanBusy(false);
-      showToast(t('toast.cameraUnavailable'));
+      if (modalScanner.classList.contains('hidden')) return;
+      $('.scanner-content').classList.add('no-camera');
+      $('#scan-hint').textContent = t('scanner.noCamera');
     }
   }
+
+  // Tickets often arrive as a screenshot: the same engine reads them too.
+  async function codeFromImage(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const { Detector, formats } = await getBarcodeDetector();
+      const detector = new Detector({ formats });
+      for (const maxSide of [2000, 1000]) {
+        const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        const found = (await detector.detect(canvas)).find(item => item.rawValue);
+        if (found) return found;
+      }
+      return null;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  $('#btn-scan-photo').addEventListener('click', () => $('#scan-photo-input').click());
+  $('#scan-photo-input').addEventListener('change', async event => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    const hint = $('#scan-hint').textContent;
+    $('#btn-scan-photo').disabled = true;
+    $('#scan-hint').textContent = t('scanner.reading');
+    let found = null;
+    try { found = await codeFromImage(file); } catch (_) {}
+    $('#btn-scan-photo').disabled = false;
+    $('#scan-hint').textContent = hint;
+    if (modalScanner.classList.contains('hidden')) return;
+    if (found) onCodeScanned(found.rawValue, mapBarcodeFormat(found.format));
+    else showToast(t('toast.noCodeInPhoto'));
+  });
 
   function onCodeScanned(code, format) {
     stopScanner();
     modalScanner.classList.add('hidden');
     if (format === 'codabar' && /^[0-9\-\$:/.+]+$/i.test(code)) code = `A${code}A`;
     const detected = smartDetectFormat(code, format);
+    chosenFormat = detected;
     $('#card-code').value = code;
     setDetectedFormat(detected);
     const ticketDetected = looksLikeTicket(code, detected);
@@ -1293,6 +1441,8 @@
     if (/^\d{12}$/.test(code) && eanChecksumValid(code)) return 'upc';
     if (/^\d{8}$/.test(code) && eanChecksumValid(code)) return 'ean8';
     if (isDigits(code) && code.length % 2 === 0) return 'itf';
+    // Links, long texts and accented letters do not fit in a readable barcode.
+    if (/^[a-z][a-z0-9+.-]*:\S/i.test(code) || code.length > 48 || /[^\x00-\x7F]/.test(code)) return 'qr';
     return 'code128';
   }
 
@@ -1310,6 +1460,7 @@
     $('#card-format').value = known;
     $('#format-badge-text').textContent = known ? formatLabel(known) : t('form.automatic');
     $('#format-badge').classList.toggle('detected', Boolean(known));
+    $('#card-format-choice').value = known;
   }
 
   function tryRenderQr(container, code) {
@@ -1383,7 +1534,7 @@
     if (!candidates.includes(detected)) candidates.push(detected);
     if (!candidates.includes('code128')) candidates.push('code128');
     for (const candidate of candidates) if (tryRenderBarcode(container, code, candidate)) return candidate;
-    return null;
+    return tryRenderQr(container, code) ? 'qr' : null;
   }
 
   function openDetail(id) {
@@ -1393,7 +1544,7 @@
     const isDocument = card.category === 'documenti';
     const detail = $('.detail-content');
     detail.classList.toggle('detail-document', isDocument);
-    detail.style.setProperty('--detail-color', isDocument ? '#edece6' : card.color);
+    detail.style.setProperty('--detail-color', isDocument ? '#edece6' : readableColor(card.color));
     $('#detail-name').textContent = card.name;
     $('#detail-category').textContent = categoryLabel(card.category);
     $('.barcode-pass').classList.toggle('hidden', isDocument);
@@ -1402,7 +1553,10 @@
     $('#barcode-display').innerHTML = '';
 
     if (!isDocument && card.code) {
-      renderBarcode($('#barcode-display'), card.code, card.format);
+      const display = $('#barcode-display');
+      renderBarcode(display, card.code, card.format).then(drawn => {
+        if (!drawn && currentCardId === id) display.textContent = t('detail.noCode');
+      });
     }
 
     const photoContainer = $('#detail-photo-container');
@@ -1416,7 +1570,12 @@
       img.src = src;
       img.alt = label.textContent;
       img.className = 'detail-photo-img';
+      img.tabIndex = 0;
+      img.setAttribute('role', 'button');
       img.addEventListener('click', () => openPhotoZoom(src, label.textContent));
+      img.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openPhotoZoom(src, label.textContent); }
+      });
       photoContainer.append(label, img);
     });
     photoContainer.classList.toggle('hidden', photos.length === 0);
@@ -1424,10 +1583,31 @@
     $('#detail-notes').classList.toggle('hidden', !card.notes);
     modalDetail.classList.remove('hidden');
     if (!isDocument && isAndroid && typeof Android.setMaxBrightness === 'function') Android.setMaxBrightness();
+    if (!isAndroid) {
+      // A web page cannot raise the brightness, but it can keep the screen on.
+      $('.brightness-hint').textContent = t('detail.brightnessWeb');
+      if (!isDocument) keepScreenOn();
+    }
   }
+
+  let screenLock = null;
+  async function keepScreenOn() {
+    if (!navigator.wakeLock || screenLock) return;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (modalDetail.classList.contains('hidden')) { lock.release(); return; }
+      screenLock = lock;
+      lock.addEventListener('release', () => { if (screenLock === lock) screenLock = null; });
+    } catch (_) { /* low battery or not allowed: the code is still shown */ }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !isAndroid && !modalDetail.classList.contains('hidden')
+      && !$('.barcode-pass').classList.contains('hidden')) keepScreenOn();
+  });
 
   function closeDetail() {
     modalDetail.classList.add('hidden');
+    screenLock?.release().catch(() => {});
     if (isAndroid && typeof Android.restoreBrightness === 'function') Android.restoreBrightness();
   }
   $('.back-btn').addEventListener('click', closeDetail);
@@ -1440,34 +1620,66 @@
     $('#card-code').value = card.code || '';
     $('#card-category').value = card.category === 'documenti' ? 'fedelta' : card.category;
     $('#card-notes').value = card.notes || '';
+    chosenFormat = card.format || null;
     setDetectedFormat(card.format);
-    $$('.color-dot').forEach(dot => dot.classList.toggle('active', dot.dataset.color === card.color));
+    chooseColor(card.color);
     photosData = cardPhotos(card).slice();
     originalPhotosData = photosData.slice();
     renderPhotoThumbs();
     closeDetail();
     setFormKind(card.category === 'documenti' ? 'document' : 'card');
+    savedForm = formSnapshot();
     modalAdd.classList.remove('hidden');
   });
 
-  $('#btn-delete').addEventListener('click', () => modalConfirm.classList.remove('hidden'));
-  $('#btn-cancel-delete').addEventListener('click', () => modalConfirm.classList.add('hidden'));
-  $('#btn-confirm-delete').addEventListener('click', () => {
-    const card = cards.find(item => item.id === currentCardId);
-    if (card) cardPhotos(card).forEach(deleteLocalMedia);
-    cards = cards.filter(item => item.id !== currentCardId);
-    save();
-    render();
+  // One confirmation window for the two things that cannot be undone.
+  let confirmAction = null;
+  function askConfirm({ title, copy, yes, no, action }) {
+    $('#confirm-title').textContent = title;
+    $('#confirm-copy').textContent = copy;
+    $('#btn-confirm-delete').textContent = yes;
+    $('#btn-cancel-delete').textContent = no;
+    confirmAction = action;
+    modalConfirm.classList.remove('hidden');
+  }
+  function closeConfirm() {
+    confirmAction = null;
     modalConfirm.classList.add('hidden');
-    closeDetail();
-    showToast(t('toast.deleted'));
+  }
+  $('#btn-cancel-delete').addEventListener('click', closeConfirm);
+  modalConfirm.addEventListener('click', event => { if (event.target === modalConfirm) closeConfirm(); });
+  $('#btn-confirm-delete').addEventListener('click', () => {
+    const action = confirmAction;
+    closeConfirm();
+    if (action) action();
+  });
+
+  $('#btn-delete').addEventListener('click', () => {
+    const card = cards.find(item => item.id === currentCardId);
+    if (!card) return;
+    askConfirm({
+      title: t('confirm.titleNamed', { name: card.name }), copy: t('confirm.copy'),
+      yes: t('delete'), no: t('cancel'),
+      action: () => {
+        cardPhotos(card).forEach(deleteLocalMedia);
+        cards = cards.filter(item => item.id !== card.id);
+        save();
+        render();
+        closeDetail();
+        showToast(t('toast.deleted'));
+      }
+    });
   });
 
   function openPhotoZoom(src, title) {
     const overlay = document.createElement('div');
     overlay.className = 'photo-zoom-overlay';
     overlay.innerHTML = `<div class="photo-zoom-header"><button class="icon-btn photo-zoom-close" aria-label="${escAttr(t('close'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button><span class="photo-zoom-title">${escHtml(title)}</span><span class="photo-zoom-hint">${escHtml(t('zoom.hint'))}</span></div><div class="photo-zoom-body"><img class="photo-zoom-img" src="${escAttr(src)}" alt="${escAttr(title)}" draggable="false"></div>`;
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', title);
     document.body.appendChild(overlay);
+    syncLayers();
     const body = overlay.querySelector('.photo-zoom-body');
     const img = overlay.querySelector('.photo-zoom-img');
     const pointers = new Map();
@@ -1484,7 +1696,7 @@
     };
     const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
     const reset = () => { scale = 1; tx = 0; ty = 0; apply(); };
-    const close = () => overlay.remove();
+    const close = () => { overlay.remove(); syncLayers(); };
 
     body.addEventListener('pointerdown', event => {
       try { body.setPointerCapture(event.pointerId); } catch (_) {}
@@ -1533,15 +1745,79 @@
 
   window._handleAndroidBack = function() {
     const zoom = $('.photo-zoom-overlay');
-    if (zoom) { zoom.remove(); return 'handled'; }
+    if (zoom) { zoom.remove(); syncLayers(); return 'handled'; }
     if (!modalBackupImport.classList.contains('hidden')) { closeBackupImport(); return 'handled'; }
-    if (!modalConfirm.classList.contains('hidden')) { modalConfirm.classList.add('hidden'); return 'handled'; }
+    if (!modalConfirm.classList.contains('hidden')) { closeConfirm(); return 'handled'; }
     if (!modalProject.classList.contains('hidden')) { modalProject.classList.add('hidden'); return 'handled'; }
     if (!modalScanner.classList.contains('hidden')) { stopScanner(); modalScanner.classList.add('hidden'); setScanBusy(false); return 'handled'; }
-    if (!modalAdd.classList.contains('hidden')) { closeAdd(false); return 'handled'; }
+    if (!modalAdd.classList.contains('hidden')) { requestCloseAdd(); return 'handled'; }
     if (!modalDetail.classList.contains('hidden')) { closeDetail(); return 'handled'; }
     return 'exit';
   };
+
+  // ---- Windows: focus, Esc and the browser "back" button --------------------
+  // Every window opens and closes by toggling the class "hidden". Watching that
+  // class in one place keeps all of them consistent: focus moves in and comes
+  // back, what is underneath cannot be reached, Esc closes the top one.
+  const pageParts = ['#header', '#home-scroll', '#bottom-nav'].map($);
+  const layers = [];
+  function syncLayers() {
+    const open = [...$$('.modal:not(.hidden)'), ...$$('.photo-zoom-overlay')];
+    const closed = layers.filter(layer => !open.includes(layer.node));
+    closed.forEach(layer => layers.splice(layers.indexOf(layer), 1));
+    const added = open.filter(node => !layers.some(layer => layer.node === node));
+    added.forEach(node => layers.push({ node, from: document.activeElement, cardId: currentCardId }));
+    if (!added.length && !closed.length) return;
+
+    const top = layers.length ? layers[layers.length - 1].node : null;
+    pageParts.forEach(part => { part.inert = Boolean(top); });
+    $$('.modal').forEach(modal => { modal.inert = Boolean(top) && modal !== top; });
+
+    if (added.length) {
+      const typing = top === modalAdd && matchMedia('(pointer: fine)').matches && !scannerBusy;
+      const target = typing ? $('#card-name') : top === modalConfirm ? $('#btn-cancel-delete')
+        : top.querySelector('button:not(:disabled):not(.hidden)');
+      target?.focus({ preventScroll: true });
+    } else {
+      const { from, cardId } = closed[0];
+      const visible = from && from.isConnected && from.getClientRects().length ? from
+        : !top && cardId ? cardsList.querySelector(`[data-id="${CSS.escape(cardId)}"]`) : null;
+      visible?.focus({ preventScroll: true });
+    }
+    syncHistory();
+  }
+  const layerObserver = new MutationObserver(syncLayers);
+  $$('.modal').forEach(modal => layerObserver.observe(modal, { attributes: true, attributeFilter: ['class'] }));
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && layers.length && !event.isComposing) {
+      event.preventDefault();
+      window._handleAndroidBack();
+    }
+  });
+
+  // In the PWA the phone's back button used to leave Loya with a card open.
+  // An open window now owns one history entry, so "back" closes the window.
+  let historyEntry = false;
+  let skipPop = 0;
+  function syncHistory() {
+    if (isAndroid) return;
+    if (layers.length && !historyEntry) {
+      history.pushState({ loya: 'window' }, '');
+      historyEntry = true;
+    } else if (!layers.length && historyEntry) {
+      historyEntry = false;
+      skipPop += 1;
+      history.back();
+    }
+  }
+  window.addEventListener('popstate', () => {
+    if (skipPop) { skipPop -= 1; return; }
+    if (!historyEntry) return;
+    historyEntry = false;
+    window._handleAndroidBack();
+    if (layers.length) setTimeout(syncHistory, 0);
+  });
 
   i18n.apply();
   updateLanguageControls();
@@ -1551,6 +1827,14 @@
   if (!isAndroid && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+    // A new version is ready: use it at once, unless something is open.
+    const hadVersion = Boolean(navigator.serviceWorker.controller);
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadVersion || reloaded || layers.length || searchInput.value) return;
+      reloaded = true;
+      webWriteQueue.then(() => location.reload());
     });
   }
 })();
