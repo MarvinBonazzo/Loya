@@ -552,6 +552,8 @@
       const item = document.createElement('article');
       item.className = isDocument ? 'document-item wallet-item' : 'card-item wallet-item';
       item.dataset.id = card.id;
+      item.tabIndex = 0;
+      item.setAttribute('role', 'button');
 
       if (isDocument) {
         const photos = cardPhotos(card);
@@ -563,21 +565,30 @@
         item.style.setProperty('--card-color', card.color);
         item.innerHTML = `
           <div class="card-top">
-            <span class="card-monogram">${escHtml(card.name.charAt(0))}</span>
+            <span class="card-monogram" aria-hidden="true">${escHtml(card.name.charAt(0))}</span>
             <span class="card-copy"><h3>${escHtml(card.name)}</h3><span>${categoryLabel(card.category)}</span></span>
             <svg class="card-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
           </div>
           <div class="card-code-preview"><span class="fake-bars"></span><small>${escHtml(card.code)}</small></div>`;
       }
       item.addEventListener('click', () => openDetail(card.id));
+      item.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openDetail(card.id); }
+      });
       cardsList.appendChild(item);
     });
   }
 
+  function markTabs() {
+    $$('.tab').forEach(tab => {
+      tab.classList.toggle('active', tab.dataset.cat === currentFilter);
+      tab.setAttribute('aria-pressed', String(tab.dataset.cat === currentFilter));
+    });
+  }
+  markTabs();
   $$('.tab').forEach(tab => tab.addEventListener('click', () => {
-    $$('.tab').forEach(item => item.classList.remove('active'));
-    tab.classList.add('active');
     currentFilter = tab.dataset.cat;
+    markTabs();
     render();
   }));
   searchInput.addEventListener('input', render);
@@ -880,6 +891,7 @@
     editingCardId = null;
     resetForm();
     setFormKind(kind);
+    savedForm = formSnapshot();
     modalAdd.classList.remove('hidden');
     if (startScan) setTimeout(() => kind === 'document' ? startDocumentScan() : startBarcodeScan(), 180);
   }
@@ -893,14 +905,34 @@
     resetForm();
   }
 
-  $('.close-add').addEventListener('click', () => closeAdd(false));
-  modalAdd.addEventListener('click', event => { if (event.target === modalAdd) closeAdd(false); });
+  // Closing the form asks first, but only when something would really be lost.
+  let savedForm = '';
+  function formSnapshot() {
+    return JSON.stringify([
+      $('#card-name').value, $('#card-code').value, $('#card-category').value, $('#card-notes').value,
+      $('#card-format').value, $('.color-dot.active')?.dataset.color, photosData
+    ]);
+  }
+  function requestCloseAdd() {
+    if (formSnapshot() === savedForm) { closeAdd(false); return; }
+    askConfirm({
+      title: t('discard.title'), copy: t('discard.copy'),
+      yes: t('discard.leave'), no: t('discard.stay'),
+      action: () => closeAdd(false)
+    });
+  }
+
+  $('.close-add').addEventListener('click', requestCloseAdd);
+  modalAdd.addEventListener('click', event => { if (event.target === modalAdd) requestCloseAdd(); });
 
   $$('.entry-type').forEach(button => button.addEventListener('click', () => setFormKind(button.dataset.kind)));
   function setFormKind(kind) {
     currentFormKind = kind;
     const isDocument = kind === 'document';
-    $$('.entry-type').forEach(button => button.classList.toggle('active', button.dataset.kind === kind));
+    $$('.entry-type').forEach(button => {
+      button.classList.toggle('active', button.dataset.kind === kind);
+      button.setAttribute('aria-pressed', String(button.dataset.kind === kind));
+    });
     $$('.card-only').forEach(node => node.classList.toggle('hidden', isDocument));
     $('#document-presets').classList.toggle('hidden', !isDocument);
     $('#btn-scan-document').classList.toggle('hidden', !isDocument);
@@ -916,10 +948,13 @@
     $('#card-name').value = t(`preset.${button.dataset.preset}`);
   }));
 
-  $$('.color-dot').forEach(dot => dot.addEventListener('click', () => {
-    $$('.color-dot').forEach(item => item.classList.remove('active'));
-    dot.classList.add('active');
-  }));
+  function chooseColor(color) {
+    $$('.color-dot').forEach(dot => {
+      dot.classList.toggle('active', dot.dataset.color === color);
+      dot.setAttribute('aria-pressed', String(dot.dataset.color === color));
+    });
+  }
+  $$('.color-dot').forEach(dot => dot.addEventListener('click', () => chooseColor(dot.dataset.color)));
 
   function resetForm() {
     $('#card-name').value = '';
@@ -931,7 +966,7 @@
     photosData = [];
     originalPhotosData = [];
     renderPhotoThumbs();
-    $$('.color-dot').forEach((dot, index) => dot.classList.toggle('active', index === 0));
+    chooseColor($('.color-dot').dataset.color);
     setScanBusy(false);
     setDocumentScanBusy(false);
   }
@@ -1446,7 +1481,12 @@
       img.src = src;
       img.alt = label.textContent;
       img.className = 'detail-photo-img';
+      img.tabIndex = 0;
+      img.setAttribute('role', 'button');
       img.addEventListener('click', () => openPhotoZoom(src, label.textContent));
+      img.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openPhotoZoom(src, label.textContent); }
+      });
       photoContainer.append(label, img);
     });
     photoContainer.classList.toggle('hidden', photos.length === 0);
@@ -1471,33 +1511,64 @@
     $('#card-category').value = card.category === 'documenti' ? 'fedelta' : card.category;
     $('#card-notes').value = card.notes || '';
     setDetectedFormat(card.format);
-    $$('.color-dot').forEach(dot => dot.classList.toggle('active', dot.dataset.color === card.color));
+    chooseColor(card.color);
     photosData = cardPhotos(card).slice();
     originalPhotosData = photosData.slice();
     renderPhotoThumbs();
     closeDetail();
     setFormKind(card.category === 'documenti' ? 'document' : 'card');
+    savedForm = formSnapshot();
     modalAdd.classList.remove('hidden');
   });
 
-  $('#btn-delete').addEventListener('click', () => modalConfirm.classList.remove('hidden'));
-  $('#btn-cancel-delete').addEventListener('click', () => modalConfirm.classList.add('hidden'));
-  $('#btn-confirm-delete').addEventListener('click', () => {
-    const card = cards.find(item => item.id === currentCardId);
-    if (card) cardPhotos(card).forEach(deleteLocalMedia);
-    cards = cards.filter(item => item.id !== currentCardId);
-    save();
-    render();
+  // One confirmation window for the two things that cannot be undone.
+  let confirmAction = null;
+  function askConfirm({ title, copy, yes, no, action }) {
+    $('#confirm-title').textContent = title;
+    $('#confirm-copy').textContent = copy;
+    $('#btn-confirm-delete').textContent = yes;
+    $('#btn-cancel-delete').textContent = no;
+    confirmAction = action;
+    modalConfirm.classList.remove('hidden');
+  }
+  function closeConfirm() {
+    confirmAction = null;
     modalConfirm.classList.add('hidden');
-    closeDetail();
-    showToast(t('toast.deleted'));
+  }
+  $('#btn-cancel-delete').addEventListener('click', closeConfirm);
+  modalConfirm.addEventListener('click', event => { if (event.target === modalConfirm) closeConfirm(); });
+  $('#btn-confirm-delete').addEventListener('click', () => {
+    const action = confirmAction;
+    closeConfirm();
+    if (action) action();
+  });
+
+  $('#btn-delete').addEventListener('click', () => {
+    const card = cards.find(item => item.id === currentCardId);
+    if (!card) return;
+    askConfirm({
+      title: t('confirm.titleNamed', { name: card.name }), copy: t('confirm.copy'),
+      yes: t('delete'), no: t('cancel'),
+      action: () => {
+        cardPhotos(card).forEach(deleteLocalMedia);
+        cards = cards.filter(item => item.id !== card.id);
+        save();
+        render();
+        closeDetail();
+        showToast(t('toast.deleted'));
+      }
+    });
   });
 
   function openPhotoZoom(src, title) {
     const overlay = document.createElement('div');
     overlay.className = 'photo-zoom-overlay';
     overlay.innerHTML = `<div class="photo-zoom-header"><button class="icon-btn photo-zoom-close" aria-label="${escAttr(t('close'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button><span class="photo-zoom-title">${escHtml(title)}</span><span class="photo-zoom-hint">${escHtml(t('zoom.hint'))}</span></div><div class="photo-zoom-body"><img class="photo-zoom-img" src="${escAttr(src)}" alt="${escAttr(title)}" draggable="false"></div>`;
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', title);
     document.body.appendChild(overlay);
+    syncLayers();
     const body = overlay.querySelector('.photo-zoom-body');
     const img = overlay.querySelector('.photo-zoom-img');
     const pointers = new Map();
@@ -1514,7 +1585,7 @@
     };
     const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
     const reset = () => { scale = 1; tx = 0; ty = 0; apply(); };
-    const close = () => overlay.remove();
+    const close = () => { overlay.remove(); syncLayers(); };
 
     body.addEventListener('pointerdown', event => {
       try { body.setPointerCapture(event.pointerId); } catch (_) {}
@@ -1563,15 +1634,79 @@
 
   window._handleAndroidBack = function() {
     const zoom = $('.photo-zoom-overlay');
-    if (zoom) { zoom.remove(); return 'handled'; }
+    if (zoom) { zoom.remove(); syncLayers(); return 'handled'; }
     if (!modalBackupImport.classList.contains('hidden')) { closeBackupImport(); return 'handled'; }
-    if (!modalConfirm.classList.contains('hidden')) { modalConfirm.classList.add('hidden'); return 'handled'; }
+    if (!modalConfirm.classList.contains('hidden')) { closeConfirm(); return 'handled'; }
     if (!modalProject.classList.contains('hidden')) { modalProject.classList.add('hidden'); return 'handled'; }
     if (!modalScanner.classList.contains('hidden')) { stopScanner(); modalScanner.classList.add('hidden'); setScanBusy(false); return 'handled'; }
-    if (!modalAdd.classList.contains('hidden')) { closeAdd(false); return 'handled'; }
+    if (!modalAdd.classList.contains('hidden')) { requestCloseAdd(); return 'handled'; }
     if (!modalDetail.classList.contains('hidden')) { closeDetail(); return 'handled'; }
     return 'exit';
   };
+
+  // ---- Windows: focus, Esc and the browser "back" button --------------------
+  // Every window opens and closes by toggling the class "hidden". Watching that
+  // class in one place keeps all of them consistent: focus moves in and comes
+  // back, what is underneath cannot be reached, Esc closes the top one.
+  const pageParts = ['#header', '#home-scroll', '#bottom-nav'].map($);
+  const layers = [];
+  function syncLayers() {
+    const open = [...$$('.modal:not(.hidden)'), ...$$('.photo-zoom-overlay')];
+    const closed = layers.filter(layer => !open.includes(layer.node));
+    closed.forEach(layer => layers.splice(layers.indexOf(layer), 1));
+    const added = open.filter(node => !layers.some(layer => layer.node === node));
+    added.forEach(node => layers.push({ node, from: document.activeElement, cardId: currentCardId }));
+    if (!added.length && !closed.length) return;
+
+    const top = layers.length ? layers[layers.length - 1].node : null;
+    pageParts.forEach(part => { part.inert = Boolean(top); });
+    $$('.modal').forEach(modal => { modal.inert = Boolean(top) && modal !== top; });
+
+    if (added.length) {
+      const typing = top === modalAdd && matchMedia('(pointer: fine)').matches && !scannerBusy;
+      const target = typing ? $('#card-name') : top === modalConfirm ? $('#btn-cancel-delete')
+        : top.querySelector('button:not(:disabled):not(.hidden)');
+      target?.focus({ preventScroll: true });
+    } else {
+      const { from, cardId } = closed[0];
+      const visible = from && from.isConnected && from.getClientRects().length ? from
+        : !top && cardId ? cardsList.querySelector(`[data-id="${CSS.escape(cardId)}"]`) : null;
+      visible?.focus({ preventScroll: true });
+    }
+    syncHistory();
+  }
+  const layerObserver = new MutationObserver(syncLayers);
+  $$('.modal').forEach(modal => layerObserver.observe(modal, { attributes: true, attributeFilter: ['class'] }));
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && layers.length && !event.isComposing) {
+      event.preventDefault();
+      window._handleAndroidBack();
+    }
+  });
+
+  // In the PWA the phone's back button used to leave Loya with a card open.
+  // An open window now owns one history entry, so "back" closes the window.
+  let historyEntry = false;
+  let skipPop = 0;
+  function syncHistory() {
+    if (isAndroid) return;
+    if (layers.length && !historyEntry) {
+      history.pushState({ loya: 'window' }, '');
+      historyEntry = true;
+    } else if (!layers.length && historyEntry) {
+      historyEntry = false;
+      skipPop += 1;
+      history.back();
+    }
+  }
+  window.addEventListener('popstate', () => {
+    if (skipPop) { skipPop -= 1; return; }
+    if (!historyEntry) return;
+    historyEntry = false;
+    window._handleAndroidBack();
+    if (layers.length) setTimeout(syncHistory, 0);
+  });
 
   i18n.apply();
   updateLanguageControls();

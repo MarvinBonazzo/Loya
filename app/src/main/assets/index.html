@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#f5f4ef">
   <meta name="description" content="Loya — the digital wallet that can contain everything.">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -74,7 +74,7 @@
 
         <div id="search-bar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-          <input type="search" id="search-input" placeholder="Cerca nel portafoglio" autocomplete="off">
+          <input type="search" id="search-input" aria-labelledby="view-title" placeholder="Cerca nel portafoglio" autocomplete="off">
         </div>
 
         <div id="category-tabs">
@@ -115,7 +115,7 @@
       </button>
     </nav>
 
-    <div id="modal-add" class="modal hidden" role="dialog" aria-modal="true">
+    <div id="modal-add" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="form-title">
       <div class="modal-content form-sheet">
         <div class="sheet-handle"></div>
         <div class="modal-header">
@@ -128,9 +128,9 @@
           </button>
         </div>
 
-        <div class="entry-switch" role="tablist">
-          <button class="entry-type active" data-kind="card" role="tab" data-i18n="form.typeCard">Tessera / Biglietto</button>
-          <button class="entry-type" data-kind="document" role="tab" data-i18n="form.typeDocument">Documento</button>
+        <div class="entry-switch" role="group" aria-labelledby="form-title">
+          <button class="entry-type active" data-kind="card" data-i18n="form.typeCard">Tessera / Biglietto</button>
+          <button class="entry-type" data-kind="document" data-i18n="form.typeDocument">Documento</button>
         </div>
 
         <div id="document-presets" class="form-group hidden">
@@ -191,7 +191,7 @@
 
         <div class="form-group" id="photo-group">
           <div class="label-row"><label id="photo-label">Immagini (opzionali)</label><span id="photo-count"></span></div>
-          <input type="file" id="card-photo-input" accept="image/*" class="hidden">
+          <input type="file" id="card-photo-input" accept="image/*" class="hidden" aria-label="Immagine">
           <div id="photos-thumbs" class="hidden"></div>
           <div class="photo-actions">
             <button id="btn-scan-document" class="document-scan-btn hidden">
@@ -215,10 +215,10 @@
       </div>
     </div>
 
-    <div id="modal-scanner" class="modal hidden">
+    <div id="modal-scanner" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="scanner-title">
       <div class="modal-content scanner-content">
         <div class="modal-header">
-          <div><p class="eyebrow" data-i18n="scanner.eyebrow">SCANSIONE</p><h2 data-i18n="scanner.title">Inquadra il codice</h2></div>
+          <div><p class="eyebrow" data-i18n="scanner.eyebrow">SCANSIONE</p><h2 id="scanner-title" data-i18n="scanner.title">Inquadra il codice</h2></div>
           <button class="icon-btn close-scanner" aria-label="Chiudi" data-i18n-aria-label="close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
         </div>
         <div id="scanner-container"><video id="scanner-video" playsinline autoplay muted></video><div id="scan-overlay"><div class="scan-frame"><span></span></div></div></div>
@@ -226,7 +226,7 @@
       </div>
     </div>
 
-    <div id="modal-detail" class="modal hidden">
+    <div id="modal-detail" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="detail-name">
       <div class="detail-content">
         <div class="detail-header">
           <button class="icon-btn back-btn" aria-label="Indietro" data-i18n-aria-label="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></button>
@@ -248,22 +248,22 @@
       </div>
     </div>
 
-    <div id="modal-confirm" class="modal hidden">
+    <div id="modal-confirm" class="modal hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
       <div class="confirm-content">
         <div class="confirm-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6"/></svg></div>
-        <h3 data-i18n="confirm.title">Vuoi eliminare questo elemento?</h3>
-        <p data-i18n="confirm.copy">Le immagini salvate localmente verranno rimosse dal dispositivo.</p>
+        <h3 id="confirm-title" data-i18n="confirm.title">Vuoi eliminare questo elemento?</h3>
+        <p id="confirm-copy" data-i18n="confirm.copy">Le immagini salvate localmente verranno rimosse dal dispositivo.</p>
         <div class="confirm-actions"><button id="btn-cancel-delete" class="secondary-btn" data-i18n="cancel">Annulla</button><button id="btn-confirm-delete" class="danger-btn" data-i18n="delete">Elimina</button></div>
       </div>
     </div>
 
-    <div id="modal-project" class="modal hidden" role="dialog" aria-modal="true">
+    <div id="modal-project" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="project-title">
       <div class="modal-content project-sheet">
         <div class="sheet-handle"></div>
         <div class="modal-header">
           <div>
             <p class="eyebrow" data-i18n="project.eyebrow">OPEN SOURCE</p>
-            <h2 data-i18n="project.title">Il progetto</h2>
+            <h2 id="project-title" data-i18n="project.title">Il progetto</h2>
           </div>
           <button class="icon-btn close-project" aria-label="Chiudi progetto" data-i18n-aria-label="project.close">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -302,7 +302,7 @@
           </div>
           <p class="backup-privacy" data-i18n="backup.privacy">Loya non carica il backup online. Se scegli un servizio cloud nel selettore di sistema, sarà quel servizio a conservarlo.</p>
           <p class="backup-warning-inline" data-i18n="backup.plaintext">Il backup non è cifrato: chiunque abbia il file può leggere codici, note e immagini. Conservalo in un luogo privato.</p>
-          <input id="backup-file-input" class="visually-hidden" type="file" accept=".json,application/json">
+          <input id="backup-file-input" class="visually-hidden" tabindex="-1" aria-label="Backup" type="file" accept=".json,application/json">
         </div>
 
         <div class="project-license"><span data-i18n="project.license">Licenza MIT</span><strong>© 2026 Marvin</strong></div>
