@@ -5,6 +5,7 @@
   const translations = {
     it: {
       'language.name': 'Italiano',
+      'toast.backupCardError': 'Non riesco a mettere nel backup «{name}»: aprila, controlla codice e immagini, poi riprova.',
       'language.switch': 'Passa all’inglese',
       'brand.subtitle': 'Wallet locale',
       'hero.eyebrow': 'IL TUO PORTAFOGLIO',
@@ -198,6 +199,7 @@
     },
     en: {
       'language.name': 'English',
+      'toast.backupCardError': '“{name}” cannot be added to the backup: open it, check its code and images, then try again.',
       'language.switch': 'Switch to Italian',
       'brand.subtitle': 'Local wallet',
       'hero.eyebrow': 'YOUR WALLET',

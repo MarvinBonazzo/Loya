@@ -296,8 +296,13 @@
   });
 
   function loadCards() {
-    try { return JSON.parse(localStorage.getItem(DB_KEY) || '[]'); }
-    catch (_) { return []; }
+    const raw = localStorage.getItem(DB_KEY);
+    try { return JSON.parse(raw || '[]'); }
+    catch (_) {
+      // Unreadable data: keep a copy aside before a new save writes over it.
+      try { localStorage.setItem(`${DB_KEY}-unreadable`, raw); } catch (__) {}
+      return [];
+    }
   }
 
   let cards = isAndroid ? [] : normaliseCards(loadCards());
@@ -614,22 +619,41 @@
     }
   }
 
+  // The backup format is strict. Cards saved by older versions (or with a very
+  // long name) may not fit it exactly: they are adjusted in the exported copy,
+  // so that one odd card can never leave the whole wallet without a backup.
+  function portableCard(card, usedIds) {
+    let id = String(card.id || '');
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || usedIds.has(id)) id = genId();
+    usedIds.add(id);
+    const code = String(card.code || '').slice(0, BACKUP_LIMITS.codeLength);
+    let category = BACKUP_CATEGORIES.has(card.category) ? card.category : 'altro';
+    if (!code) category = 'documenti';
+    const isDocument = category === 'documenti';
+    return {
+      id,
+      name: String(card.name || '').trim().slice(0, BACKUP_LIMITS.nameLength) || t('name.unnamed'),
+      category,
+      code: isDocument ? '' : code,
+      format: isDocument ? '' : (isValidForFormat(code, card.format) ? card.format : smartDetectFormat(code, null)),
+      color: /^#[0-9A-Fa-f]{6}$/.test(card.color) ? card.color : '#123C34',
+      notes: [isDocument && code ? code : '', String(card.notes || '')].filter(Boolean).join('\n').slice(0, BACKUP_LIMITS.notesLength),
+      createdAt: Number.isSafeInteger(card.createdAt) && card.createdAt >= 0 ? card.createdAt : Date.now()
+    };
+  }
+
   async function pwaBackupPayload() {
     const portableCards = [];
+    const usedIds = new Set();
     for (const card of cards) {
       const photos = [];
-      for (const photo of cardPhotos(card)) photos.push(await portablePwaPhoto(photo));
-      portableCards.push({
-        id: card.id,
-        name: card.name,
-        category: card.category,
-        code: card.code || '',
-        format: card.format || '',
-        color: card.color,
-        notes: card.notes || '',
-        photos,
-        createdAt: card.createdAt
-      });
+      try {
+        for (const photo of cardPhotos(card)) photos.push(await portablePwaPhoto(photo));
+      } catch (error) {
+        error.cardName = card.name;
+        throw error;
+      }
+      portableCards.push({ ...portableCard(card, usedIds), photos });
     }
     const payload = {
       schema: BACKUP_SCHEMA,
@@ -663,7 +687,9 @@
     if (isAndroid && typeof Android.exportBackup === 'function') {
       let started = false;
       try {
-        started = Android.exportBackup(JSON.stringify(cards), new Date().toISOString(), backupFileName()) === true;
+        const usedIds = new Set();
+        const portable = cards.map(card => ({ ...portableCard(card, usedIds), photos: cardPhotos(card) }));
+        started = Android.exportBackup(JSON.stringify(portable), new Date().toISOString(), backupFileName()) === true;
       } catch (_) {}
       if (!started) {
         setBackupExportBusy(false);
@@ -676,7 +702,8 @@
       downloadBackup(await pwaBackupPayload());
       showToast(t('toast.backupCreated'));
     } catch (error) {
-      showToast(t(error?.code === 'tooLarge' ? 'toast.backupTooLarge' : 'toast.backupError'));
+      showToast(error?.code === 'tooLarge' ? t('toast.backupTooLarge')
+        : error?.cardName ? t('toast.backupCardError', { name: error.cardName }) : t('toast.backupError'));
     } finally {
       setBackupExportBusy(false);
     }
@@ -990,6 +1017,9 @@
     });
   }
 
+  $('#card-name').maxLength = BACKUP_LIMITS.nameLength;
+  $('#card-code').maxLength = BACKUP_LIMITS.codeLength;
+  $('#card-notes').maxLength = BACKUP_LIMITS.notesLength;
   $('#btn-scan').addEventListener('click', startBarcodeScan);
   $('#card-code').addEventListener('input', () => {
     const value = $('#card-code').value.trim();
