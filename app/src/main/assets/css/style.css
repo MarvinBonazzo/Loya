@@ -246,6 +246,10 @@ button, [role="button"] { cursor: pointer; }
 @keyframes scanLine { to { top: 84%; } }
 .scan-hint { padding: 15px 0 2px; color: rgba(255,255,255,.66); text-align: center; font-size: 11px; }
 
+.scan-photo-btn { width: 100%; min-height: 48px; margin-top: 12px; color: var(--ink); background: var(--lime); border: 0; border-radius: 14px; font-size: 13px; font-weight: 800; }
+.scan-photo-btn:disabled { opacity: .6; }
+.no-camera #scanner-container { display: none; }
+
 .detail-content { --detail-color: var(--green); position: fixed; inset: 0; display: flex; flex-direction: column; padding-top: var(--safe-top); padding-bottom: var(--safe-bottom); color: #fff; background: var(--detail-color); animation: detailIn .2s ease-out; }
 @keyframes detailIn { from { opacity: 0; transform: scale(.98); } }
 .detail-content::before { content: ""; position: absolute; width: 330px; height: 330px; right: -150px; top: -170px; border: 65px solid rgba(255,255,255,.06); border-radius: 50%; pointer-events: none; }

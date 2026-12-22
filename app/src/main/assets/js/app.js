@@ -1091,6 +1091,9 @@
       Android.scanBarcode();
       return;
     }
+    $('.scanner-content').classList.remove('no-camera');
+    $('#scan-hint').textContent = t('scanner.hint');
+    $('#btn-scan-photo').textContent = t('scanner.fromPhoto');
     modalScanner.classList.remove('hidden');
     startWebScanner();
   }
@@ -1192,12 +1195,53 @@
       };
       scannerAnimation = requestAnimationFrame(analyse);
     } catch (_) {
+      // No camera or no permission: the window stays, with the other way to do it.
       stopScanner();
-      modalScanner.classList.add('hidden');
-      setScanBusy(false);
-      showToast(t('toast.cameraUnavailable'));
+      if (modalScanner.classList.contains('hidden')) return;
+      $('.scanner-content').classList.add('no-camera');
+      $('#scan-hint').textContent = t('scanner.noCamera');
     }
   }
+
+  // Tickets often arrive as a screenshot: the same engine reads them too.
+  async function codeFromImage(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const { Detector, formats } = await getBarcodeDetector();
+      const detector = new Detector({ formats });
+      for (const maxSide of [2000, 1000]) {
+        const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        const found = (await detector.detect(canvas)).find(item => item.rawValue);
+        if (found) return found;
+      }
+      return null;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  $('#btn-scan-photo').addEventListener('click', () => $('#scan-photo-input').click());
+  $('#scan-photo-input').addEventListener('change', async event => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    const hint = $('#scan-hint').textContent;
+    $('#btn-scan-photo').disabled = true;
+    $('#scan-hint').textContent = t('scanner.reading');
+    let found = null;
+    try { found = await codeFromImage(file); } catch (_) {}
+    $('#btn-scan-photo').disabled = false;
+    $('#scan-hint').textContent = hint;
+    if (modalScanner.classList.contains('hidden')) return;
+    if (found) onCodeScanned(found.rawValue, mapBarcodeFormat(found.format));
+    else showToast(t('toast.noCodeInPhoto'));
+  });
 
   function onCodeScanned(code, format) {
     stopScanner();

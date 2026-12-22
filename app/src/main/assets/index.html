@@ -239,7 +239,9 @@
           <button class="icon-btn close-scanner" aria-label="Chiudi" data-i18n-aria-label="close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
         </div>
         <div id="scanner-container"><video id="scanner-video" playsinline autoplay muted></video><div id="scan-overlay"><div class="scan-frame"><span></span></div></div></div>
-        <p class="scan-hint" data-i18n="scanner.hint">Avvicina il codice all'area evidenziata</p>
+        <p class="scan-hint" id="scan-hint" role="status" data-i18n="scanner.hint">Avvicina il codice all'area evidenziata</p>
+        <button id="btn-scan-photo" class="scan-photo-btn" type="button">Leggi da una foto o uno screenshot</button>
+        <input type="file" id="scan-photo-input" accept="image/*" class="hidden" aria-label="Foto del codice">
       </div>
     </div>
 
