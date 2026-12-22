@@ -527,7 +527,11 @@
     $('#view-eyebrow').textContent = t('library.eyebrow');
     $('#view-title').textContent = currentFilter === 'documenti' ? t('library.documents') : currentFilter === 'trasporti' ? t('library.tickets') : t('library.wallet');
     searchInput.placeholder = currentFilter === 'documenti' ? t('search.documents') : currentFilter === 'trasporti' ? t('search.tickets') : t('search.wallet');
-    $('#items-count').textContent = `${cards.length} ${t(cards.length === 1 ? 'count.item' : 'count.items')}`;
+    $('#items-count').textContent = filtered.length === cards.length
+      ? `${cards.length} ${t(cards.length === 1 ? 'count.item' : 'count.items')}`
+      : t('count.filtered', { shown: filtered.length, total: cards.length });
+    // Who already has cards opens Loya to use one: the introduction steps aside.
+    document.body.classList.toggle('has-cards', cards.length > 0);
 
     const walletEmpty = cards.length === 0;
     // Until the PWA has read IndexedDB, "empty" may just mean "not loaded yet".
@@ -559,11 +563,11 @@
       if (isDocument) {
         const photos = cardPhotos(card);
         const preview = photos.length
-          ? `<img src="${escAttr(photos[0])}" alt="${escAttr(t('photo.preview', { name: card.name }))}">`
+          ? `<img src="${escAttr(photos[0])}" alt="" loading="lazy" decoding="async">`
           : `<span class="document-placeholder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></span>`;
         item.innerHTML = `<div class="document-preview">${preview}</div><div class="document-info"><h3>${escHtml(card.name)}</h3><span>${photos.length} ${t(photos.length === 1 ? 'count.page' : 'count.pages')}</span></div>`;
       } else {
-        item.style.setProperty('--card-color', card.color);
+        item.style.setProperty('--card-color', readableColor(card.color));
         item.innerHTML = `
           <div class="card-top">
             <span class="card-monogram" aria-hidden="true">${escHtml(card.name.charAt(0))}</span>
@@ -948,6 +952,24 @@
   $$('#document-presets button').forEach(button => button.addEventListener('click', () => {
     $('#card-name').value = t(`preset.${button.dataset.preset}`);
   }));
+
+  // White text needs a dark enough background: coral and ochre are shown a little
+  // deeper. The saved colour does not change.
+  const readableColors = new Map();
+  function readableColor(color) {
+    if (!/^#[0-9A-Fa-f]{6}$/.test(color)) return color;
+    if (!readableColors.has(color)) {
+      let rgb = [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16));
+      const contrast = () => {
+        const [r, g, b] = rgb.map(value => (value / 255 <= .04045 ? value / 255 / 12.92 : ((value / 255 + .055) / 1.055) ** 2.4));
+        return 1.05 / (.2126 * r + .7152 * g + .0722 * b + .05);
+      };
+      while (contrast() < 4.7) rgb = rgb.map(value => value * .97);
+      readableColors.set(color, `rgb(${rgb.map(Math.round).join(',')})`);
+    }
+    return readableColors.get(color);
+  }
+  $$('.color-dot').forEach(dot => dot.style.setProperty('--dot', readableColor(dot.dataset.color)));
 
   function chooseColor(color) {
     $$('.color-dot').forEach(dot => {
@@ -1522,7 +1544,7 @@
     const isDocument = card.category === 'documenti';
     const detail = $('.detail-content');
     detail.classList.toggle('detail-document', isDocument);
-    detail.style.setProperty('--detail-color', isDocument ? '#edece6' : card.color);
+    detail.style.setProperty('--detail-color', isDocument ? '#edece6' : readableColor(card.color));
     $('#detail-name').textContent = card.name;
     $('#detail-category').textContent = categoryLabel(card.category);
     $('.barcode-pass').classList.toggle('hidden', isDocument);
@@ -1561,10 +1583,31 @@
     $('#detail-notes').classList.toggle('hidden', !card.notes);
     modalDetail.classList.remove('hidden');
     if (!isDocument && isAndroid && typeof Android.setMaxBrightness === 'function') Android.setMaxBrightness();
+    if (!isAndroid) {
+      // A web page cannot raise the brightness, but it can keep the screen on.
+      $('.brightness-hint').textContent = t('detail.brightnessWeb');
+      if (!isDocument) keepScreenOn();
+    }
   }
+
+  let screenLock = null;
+  async function keepScreenOn() {
+    if (!navigator.wakeLock || screenLock) return;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (modalDetail.classList.contains('hidden')) { lock.release(); return; }
+      screenLock = lock;
+      lock.addEventListener('release', () => { if (screenLock === lock) screenLock = null; });
+    } catch (_) { /* low battery or not allowed: the code is still shown */ }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !isAndroid && !modalDetail.classList.contains('hidden')
+      && !$('.barcode-pass').classList.contains('hidden')) keepScreenOn();
+  });
 
   function closeDetail() {
     modalDetail.classList.add('hidden');
+    screenLock?.release().catch(() => {});
     if (isAndroid && typeof Android.restoreBrightness === 'function') Android.restoreBrightness();
   }
   $('.back-btn').addEventListener('click', closeDetail);
