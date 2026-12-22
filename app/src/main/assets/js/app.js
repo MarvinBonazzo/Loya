@@ -317,6 +317,7 @@
   let scannerAnimation = null;
   let scannerBusy = false;
   let documentScannerBusy = false;
+  let chosenFormat = null;
   let toastTimer = null;
   let pendingBackupImport = null;
   let backupImportBusy = false;
@@ -962,6 +963,7 @@
     $('#card-category').value = 'fedelta';
     $('#card-notes').value = '';
     $('#card-photo-input').value = '';
+    chosenFormat = null;
     setDetectedFormat('');
     photosData = [];
     originalPhotosData = [];
@@ -1058,7 +1060,21 @@
   $('#btn-scan').addEventListener('click', startBarcodeScan);
   $('#card-code').addEventListener('input', () => {
     const value = $('#card-code').value.trim();
-    setDetectedFormat(value ? smartDetectFormat(value, null) : '');
+    setDetectedFormat(value ? smartDetectFormat(value, chosenFormat) : '');
+  });
+
+  // The guess can be wrong (the same digits can be ITF or Code 128): the person
+  // holding the real card can choose, as long as the code allows that type.
+  $('#card-format-choice').addEventListener('change', event => {
+    const value = $('#card-code').value.trim();
+    const choice = event.target.value;
+    if (choice && value && !isValidForFormat(value, choice)) {
+      showToast(t('toast.formatInvalid', { format: formatLabel(choice) }));
+      setDetectedFormat($('#card-format').value);
+      return;
+    }
+    chosenFormat = choice || null;
+    setDetectedFormat(value ? smartDetectFormat(value, chosenFormat) : choice);
   });
 
   function setScanBusy(busy) {
@@ -1188,6 +1204,7 @@
     modalScanner.classList.add('hidden');
     if (format === 'codabar' && /^[0-9\-\$:/.+]+$/i.test(code)) code = `A${code}A`;
     const detected = smartDetectFormat(code, format);
+    chosenFormat = detected;
     $('#card-code').value = code;
     setDetectedFormat(detected);
     const ticketDetected = looksLikeTicket(code, detected);
@@ -1358,6 +1375,8 @@
     if (/^\d{12}$/.test(code) && eanChecksumValid(code)) return 'upc';
     if (/^\d{8}$/.test(code) && eanChecksumValid(code)) return 'ean8';
     if (isDigits(code) && code.length % 2 === 0) return 'itf';
+    // Links, long texts and accented letters do not fit in a readable barcode.
+    if (/^[a-z][a-z0-9+.-]*:\S/i.test(code) || code.length > 48 || /[^\x00-\x7F]/.test(code)) return 'qr';
     return 'code128';
   }
 
@@ -1375,6 +1394,7 @@
     $('#card-format').value = known;
     $('#format-badge-text').textContent = known ? formatLabel(known) : t('form.automatic');
     $('#format-badge').classList.toggle('detected', Boolean(known));
+    $('#card-format-choice').value = known;
   }
 
   function tryRenderQr(container, code) {
@@ -1448,7 +1468,7 @@
     if (!candidates.includes(detected)) candidates.push(detected);
     if (!candidates.includes('code128')) candidates.push('code128');
     for (const candidate of candidates) if (tryRenderBarcode(container, code, candidate)) return candidate;
-    return null;
+    return tryRenderQr(container, code) ? 'qr' : null;
   }
 
   function openDetail(id) {
@@ -1467,7 +1487,10 @@
     $('#barcode-display').innerHTML = '';
 
     if (!isDocument && card.code) {
-      renderBarcode($('#barcode-display'), card.code, card.format);
+      const display = $('#barcode-display');
+      renderBarcode(display, card.code, card.format).then(drawn => {
+        if (!drawn && currentCardId === id) display.textContent = t('detail.noCode');
+      });
     }
 
     const photoContainer = $('#detail-photo-container');
@@ -1510,6 +1533,7 @@
     $('#card-code').value = card.code || '';
     $('#card-category').value = card.category === 'documenti' ? 'fedelta' : card.category;
     $('#card-notes').value = card.notes || '';
+    chosenFormat = card.format || null;
     setDetectedFormat(card.format);
     chooseColor(card.color);
     photosData = cardPhotos(card).slice();

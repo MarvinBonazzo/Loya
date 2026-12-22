@@ -201,6 +201,11 @@ button, [role="button"] { cursor: pointer; }
 .scan-btn svg { width: 19px; height: 19px; }
 
 #format-badge { min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 10px 12px; color: var(--ink-soft); background: #edf0eb; border: 1px solid transparent; border-radius: 12px; font-size: 11px; font-weight: 660; }
+/* The real select lies invisible over the badge: same look, native menu */
+#format-badge { position: relative; }
+#format-badge select { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+#format-badge:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
+#format-badge .format-arrow { margin-left: auto; }
 #format-badge svg { width: 17px; height: 17px; }
 #format-badge.detected { color: var(--green); background: #eaf4e4; border-color: #bfd4bd; }
 

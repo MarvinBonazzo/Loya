@@ -169,10 +169,27 @@
         </div>
 
         <div class="form-group card-only" id="format-group">
-          <label data-i18n="form.detectedFormat">Formato rilevato</label>
+          <label for="card-format-choice" data-i18n="form.detectedFormat">Tipo di codice</label>
           <div id="format-badge">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
             <span id="format-badge-text" data-i18n="form.automatic">Automatico</span>
+            <svg class="format-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            <select id="card-format-choice">
+              <option value="" data-i18n="form.automatic">Automatico</option>
+              <option value="ean13" data-i18n="format.ean13">Codice a barre EAN-13</option>
+              <option value="ean8" data-i18n="format.ean8">Codice a barre EAN-8</option>
+              <option value="upc" data-i18n="format.upc">Codice a barre UPC-A</option>
+              <option value="upce" data-i18n="format.upce">Codice a barre UPC-E</option>
+              <option value="code128" data-i18n="format.code128">Codice a barre Code 128</option>
+              <option value="code39" data-i18n="format.code39">Codice a barre Code 39</option>
+              <option value="code93" data-i18n="format.code93">Codice a barre Code 93</option>
+              <option value="codabar" data-i18n="format.codabar">Codice a barre Codabar</option>
+              <option value="itf" data-i18n="format.itf">Codice a barre ITF</option>
+              <option value="qr" data-i18n="format.qr">QR Code</option>
+              <option value="pdf417" data-i18n="format.pdf417">PDF417</option>
+              <option value="aztec" data-i18n="format.aztec">Codice Aztec</option>
+              <option value="datamatrix" data-i18n="format.datamatrix">Data Matrix</option>
+            </select>
           </div>
           <input type="hidden" id="card-format" value="">
         </div>
