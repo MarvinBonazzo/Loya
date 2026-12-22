@@ -11,7 +11,7 @@
   --green-2: #1d574b;
   --lime: #d7ff72;
   --coral: #ff7f66;
-  --coral-deep: #d94d37;
+  --coral-deep: #c23f2a;
   --blue: #3155a6;
   --danger: #c84235;
   --radius-xl: 28px;
@@ -350,7 +350,7 @@ button, [role="button"] { cursor: pointer; }
 .has-cards .hero h1 { margin-top: 7px; font-size: clamp(23px, 6.6vw, 34px); letter-spacing: -1px; }
 .has-cards .hero h1 span { margin-top: 5px; letter-spacing: -.5px; }
 .has-cards .hero-copy, .has-cards .quick-action small, .has-cards .action-arrow { display: none; }
-.has-cards .quick-actions { grid-template-columns: 1fr 1fr; margin-top: 15px; }
+.has-cards .quick-actions { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 15px; }
 .has-cards .quick-action { min-height: 60px; gap: 10px; padding: 9px 11px; border-radius: 18px; }
 .has-cards .quick-action strong { font-size: 13px; line-height: 1.2; }
 .has-cards .quick-icon { width: 38px; height: 38px; border-radius: 12px; }
@@ -374,7 +374,7 @@ button, [role="button"] { cursor: pointer; }
 
 /* Wide screens: the content keeps a comfortable width instead of stretching */
 @media (min-width: 900px) {
-  .hero, .library { padding-inline: max(28px, calc(50% - 520px)); }
+  .hero, .has-cards .hero, .library { padding-inline: max(28px, calc(50% - 520px)); }
   #header { padding-inline: max(18px, calc(50% - 520px)); }
   .has-cards .quick-actions { max-width: 560px; }
   #cards-list { grid-template-columns: repeat(3,minmax(0,1fr)); }
@@ -391,6 +391,10 @@ button, [role="button"] { cursor: pointer; }
   .hero-copy { margin-top: 10px; }
   .quick-actions { margin-top: 16px; }
   .quick-action { min-height: 68px; }
+}
+
+@media (max-width: 350px) {
+  .has-cards .quick-icon { display: none; }
 }
 
 @media (max-width: 390px) {
