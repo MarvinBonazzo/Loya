@@ -2,7 +2,7 @@
 
 const CACHE_PREFIX = 'loya-app-shell-';
 const LEGACY_CACHE_PREFIXES = Object.freeze(['carta-wallet-app-shell-']);
-const CACHE_NAME = `${CACHE_PREFIX}v7`;
+const CACHE_NAME = `${CACHE_PREFIX}v8`;
 
 // Keep every entry relative so the same files work at a custom domain and at
 // https://owner.github.io/repository/ without knowing the repository name.
@@ -30,7 +30,11 @@ const INDEX_URL = scopedUrl('./index.html');
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL.map(scopedUrl))),
+    // "reload" skips the browser's HTTP cache: a new version must never be
+    // installed with files of the previous one.
+    caches.open(CACHE_NAME).then(cache => cache.addAll(
+      APP_SHELL.map(path => new Request(scopedUrl(path), { cache: 'reload' })),
+    )),
   );
   self.skipWaiting();
 });

@@ -1828,5 +1828,13 @@
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
+    // A new version is ready: use it at once, unless something is open.
+    const hadVersion = Boolean(navigator.serviceWorker.controller);
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadVersion || reloaded || layers.length || searchInput.value) return;
+      reloaded = true;
+      webWriteQueue.then(() => location.reload());
+    });
   }
 })();
